@@ -1,0 +1,3 @@
+Number Finder 1.0.0
+- Point the camera at labels and type a number: every match gets a red outline.
+- Works offline, English and Polish.

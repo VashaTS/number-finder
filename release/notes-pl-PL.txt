@@ -1,0 +1,3 @@
+Znajdź numer 1.0.0
+- Skieruj aparat na etykiety i wpisz numer: każde trafienie dostaje czerwoną ramkę.
+- Działa offline, po polsku i angielsku.

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Number Finder</string>
+    <string name="search_hint">Number to find, e.g. 4821</string>
+    <string name="zoom">Zoom</string>
+    <string name="torch">Flashlight</string>
+    <string name="torch_on">ON</string>
+    <string name="torch_off">LIGHT</string>
+    <string name="hint_type">Type a number, then point the camera at it</string>
+    <string name="count_none">Not found</string>
+    <string name="count_found">Found: %1$d</string>
+    <string name="permission_needed">Camera access is needed to look for the number. Nothing is recorded or sent anywhere.</string>
+    <string name="permission_denied">Camera permission was denied. Allow it in the app settings to use Number Finder.</string>
+    <string name="grant_permission">Allow camera</string>
+    <string name="open_settings">Open settings</string>
+    <string name="camera_error">Could not start the camera.</string>
+    <string name="no_torch">This device has no flashlight.</string>
+</resources>

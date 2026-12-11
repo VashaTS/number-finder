@@ -1,0 +1,27 @@
+# Build outputs and caches
+build/
+**/build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+captures/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing secrets — never commit
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.key
+secrets/
+
+# OS / editor
+.DS_Store
+*.swp
+*~

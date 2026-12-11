@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Znajdź numer</string>
+    <string name="search_hint">Szukany numer, np. 4821</string>
+    <string name="zoom">Powiększenie</string>
+    <string name="torch">Latarka</string>
+    <string name="torch_on">WŁ.</string>
+    <string name="torch_off">LATARKA</string>
+    <string name="hint_type">Wpisz numer i skieruj na niego aparat</string>
+    <string name="count_none">Nie znaleziono</string>
+    <string name="count_found">Znaleziono: %1$d</string>
+    <string name="permission_needed">Aplikacja potrzebuje dostępu do aparatu, aby szukać numeru. Nic nie jest nagrywane ani nigdzie wysyłane.</string>
+    <string name="permission_denied">Odmówiono dostępu do aparatu. Zezwól na niego w ustawieniach aplikacji, aby używać Znajdź numer.</string>
+    <string name="grant_permission">Zezwól na aparat</string>
+    <string name="open_settings">Otwórz ustawienia</string>
+    <string name="camera_error">Nie udało się uruchomić aparatu.</string>
+    <string name="no_torch">To urządzenie nie ma latarki.</string>
+</resources>
