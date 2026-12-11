@@ -1,0 +1,18 @@
+"search_hint" = "Szukany numer, np. 4821";
+"zoom" = "Powiększenie";
+"torch" = "Latarka";
+"torch_on" = "WŁ.";
+"torch_off" = "LATARKA";
+"hint_type" = "Wpisz numer i skieruj na niego aparat";
+"count_none" = "Nie znaleziono";
+"count_found" = "Znaleziono: %d";
+"permission_needed" = "Aplikacja potrzebuje dostępu do aparatu, aby szukać numeru. Nic nie jest nagrywane ani nigdzie wysyłane.";
+"permission_denied" = "Odmówiono dostępu do aparatu. Zezwól na niego w Ustawieniach, aby używać Znajdź numer.";
+"grant_permission" = "Zezwól na aparat";
+"open_settings" = "Otwórz Ustawienia";
+"camera_error" = "Nie udało się uruchomić aparatu.";
+"no_torch" = "To urządzenie nie ma latarki.";
+"debug_on" = "Widok diagnostyczny włączony: żółte ramki = wszystkie rozpoznane linie (przytrzymaj licznik, aby wyłączyć)";
+"debug_off" = "Widok diagnostyczny wyłączony";
+"clear" = "Wyczyść";
+"done" = "Gotowe";

@@ -1,0 +1,69 @@
+# Generate the Xcode project with:  cd ios && xcodegen generate
+name: NumberFinder
+options:
+  bundleIdPrefix: pl.vashats
+  deploymentTarget:
+    iOS: "15.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+targets:
+  NumberFinder:
+    type: application
+    platform: iOS
+    sources:
+      - path: NumberFinder
+    info:
+      path: NumberFinder/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleDisplayName: Number Finder
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, pl]
+        NSCameraUsageDescription: Camera access is needed to look for the number. Nothing is recorded or sent anywhere.
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UIRequiredDeviceCapabilities: [arm64]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pl.vashats.numberfinder
+        PRODUCT_NAME: NumberFinder
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_BITCODE: NO
+  # Pure-logic tests: compile the platform-independent sources directly, no host app / camera needed.
+  NumberFinderTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: NumberFinderTests
+      - path: NumberFinder/Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pl.vashats.numberfinder.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+schemes:
+  NumberFinder:
+    build:
+      targets:
+        NumberFinder: all
+        NumberFinderTests: [test]
+    test:
+      config: Debug
+      targets: [NumberFinderTests]
+    archive:
+      config: Release

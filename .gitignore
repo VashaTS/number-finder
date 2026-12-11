@@ -25,3 +25,12 @@ secrets/
 .DS_Store
 *.swp
 *~
+
+# iOS (generated / build output)
+ios/NumberFinder.xcodeproj/
+ios/DerivedData/
+ios/Payload/
+ios/*.ipa
+ios/*.xcresult
+ios/test.log
+xcuserdata/

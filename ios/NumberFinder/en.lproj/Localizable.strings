@@ -1,0 +1,18 @@
+"search_hint" = "Number to find, e.g. 4821";
+"zoom" = "Zoom";
+"torch" = "Flashlight";
+"torch_on" = "ON";
+"torch_off" = "LIGHT";
+"hint_type" = "Type a number, then point the camera at it";
+"count_none" = "Not found";
+"count_found" = "Found: %d";
+"permission_needed" = "Camera access is needed to look for the number. Nothing is recorded or sent anywhere.";
+"permission_denied" = "Camera permission was denied. Allow it in Settings to use Number Finder.";
+"grant_permission" = "Allow camera";
+"open_settings" = "Open Settings";
+"camera_error" = "Could not start the camera.";
+"no_torch" = "This device has no flashlight.";
+"debug_on" = "Debug view on: yellow = all recognised lines (long-press the counter to turn off)";
+"debug_off" = "Debug view off";
+"clear" = "Clear";
+"done" = "Done";
