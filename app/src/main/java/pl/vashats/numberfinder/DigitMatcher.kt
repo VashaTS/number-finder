@@ -4,7 +4,17 @@ package pl.vashats.numberfinder
 data class OcrChar(val ch: Char, val box: Quad?)
 
 /** One recognised text line, flattened to characters. */
-data class OcrLine(val chars: List<OcrChar>)
+data class OcrLine(val chars: List<OcrChar>) {
+    val text: String get() = chars.joinToString("") { it.ch.toString() }
+
+    /** Box around the whole line (first char's left edge to last char's right edge), or null. */
+    val quad: Quad?
+        get() {
+            val a = chars.firstOrNull { it.box != null }?.box ?: return null
+            val b = chars.lastOrNull { it.box != null }?.box ?: return null
+            return Quad(a.tl, b.tr, b.br, a.bl)
+        }
+}
 
 data class Match(val box: Quad, val fuzzy: Boolean)
 

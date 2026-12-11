@@ -1,3 +1,3 @@
-Znajdź numer 1.0.0
-- Skieruj aparat na etykiety i wpisz numer: każde trafienie dostaje czerwoną ramkę.
-- Działa offline, po polsku i angielsku.
+Znajdź numer 1.0.1
+- Poprawka: czerwone ramki były rysowane w złym miejscu i o złym kształcie.
+- Widok diagnostyczny (przytrzymaj licznik) pokazuje cały rozpoznany tekst.

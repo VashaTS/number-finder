@@ -11,9 +11,19 @@ label on a shelf full of them.
 * Boxes stay for ~0.8 s after OCR misses a frame, so they do not flicker.
 * English and Polish UI (system language). minSdk 24, target 36. Package `pl.vashats.numberfinder`.
 
+## Debug view
+Long-press the counter pill at the bottom: yellow boxes show every line the OCR recognised (with its text), plus the
+analysis buffer size, rotation and which coordinate mapper is in use. Long-press again to turn it off.
+
+## Coordinates (lesson from 1.0.0)
+ML Kit reports boxes in the *unrotated camera buffer*, not the upright picture. 1.0.0 treated them as upright, which on a
+portrait phone (rotation 90) gave tall, narrow, shifted boxes. 1.0.1 maps buffer -> preview with CameraX's
+`CoordinateTransform(ImageProxyTransformFactory, PreviewView.outputTransform)`, with `BufferToView` (unit-tested for
+rotations 0/90/180/270) as fallback.
+
 ## Code map
 * `DigitMatcher.kt` – matching rules (pure Kotlin, unit-tested)
-* `Geometry.kt` – `ViewTransform`: upright-image → PreviewView (FILL_CENTER) coordinate mapping (unit-tested)
+* `Geometry.kt` – `ViewTransform` / `BufferToView`: camera buffer → PreviewView (FILL_CENTER) mapping (unit-tested)
 * `MlKitAdapter.kt` – ML Kit `Text` → plain `OcrLine`s (symbol-level boxes)
 * `MatchSmoother.kt`, `OverlayView.kt`, `MainActivity.kt`
 

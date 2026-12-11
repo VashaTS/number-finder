@@ -15,4 +15,6 @@
     <string name="open_settings">Otwórz ustawienia</string>
     <string name="camera_error">Nie udało się uruchomić aparatu.</string>
     <string name="no_torch">To urządzenie nie ma latarki.</string>
+    <string name="debug_on">Widok diagnostyczny włączony: żółte ramki = wszystkie rozpoznane linie (przytrzymaj licznik, aby wyłączyć)</string>
+    <string name="debug_off">Widok diagnostyczny wyłączony</string>
 </resources>

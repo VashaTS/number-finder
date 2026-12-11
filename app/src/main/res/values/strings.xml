@@ -15,4 +15,6 @@
     <string name="open_settings">Open settings</string>
     <string name="camera_error">Could not start the camera.</string>
     <string name="no_torch">This device has no flashlight.</string>
+    <string name="debug_on">Debug view on: yellow = all recognised lines (long-press the counter to turn off)</string>
+    <string name="debug_off">Debug view off</string>
 </resources>

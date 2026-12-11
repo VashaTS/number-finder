@@ -54,3 +54,36 @@ class ViewTransform(
         fun clamp(v: Float, lo: Float, hi: Float) = max(lo, min(hi, v))
     }
 }
+
+/**
+ * ML Kit (bundled text recognition, fed with a MediaImage + rotation) reports coordinates in the
+ * *unrotated camera buffer* (e.g. 1920x1440 landscape), NOT in the upright frame. Version 1.0.0 treated them as
+ * upright, which on a portrait phone (sensor rotation 90) swapped width/height and shifted every box.
+ *
+ * This is the reference implementation of "buffer pixel -> preview pixel" used for tests and as a fallback;
+ * normally CameraX's own CoordinateTransform (ImageProxy -> PreviewView) does the same job.
+ *
+ * [rotationDegrees] is ImageInfo.rotationDegrees: the clockwise rotation that makes the buffer upright.
+ */
+class BufferToView(
+    val bufferWidth: Int,
+    val bufferHeight: Int,
+    val rotationDegrees: Int,
+    viewWidth: Float,
+    viewHeight: Float,
+) {
+    private val rot = ((rotationDegrees % 360) + 360) % 360
+    private val upright: Pair<Int, Int> = ViewTransform.uprightSize(bufferWidth, bufferHeight, rot)
+    val viewTransform = ViewTransform(upright.first, upright.second, viewWidth, viewHeight)
+
+    /** Buffer point -> upright-image point (rotate clockwise by [rot] around the buffer). */
+    fun toUpright(p: Pt): Pt = when (rot) {
+        90 -> Pt(bufferHeight - p.y, p.x)
+        180 -> Pt(bufferWidth - p.x, bufferHeight - p.y)
+        270 -> Pt(p.y, bufferWidth - p.x)
+        else -> p
+    }
+
+    fun map(p: Pt): Pt = viewTransform.map(toUpright(p))
+    fun map(q: Quad): Quad = q.map { map(it) }
+}

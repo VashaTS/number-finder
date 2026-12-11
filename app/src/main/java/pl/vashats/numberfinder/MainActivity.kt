@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Log
 import android.util.Size
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -34,6 +35,9 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.camera.view.transform.CoordinateTransform
+import androidx.camera.view.transform.ImageProxyTransformFactory
+import androidx.camera.view.transform.OutputTransform
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -45,6 +49,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+@androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class, androidx.camera.core.ExperimentalGetImage::class)
 class MainActivity : ComponentActivity() {
 
     private lateinit var previewView: PreviewView
@@ -64,6 +69,9 @@ class MainActivity : ComponentActivity() {
     private var permissionAskedOnce = false
 
     @Volatile private var query: String = ""
+    @Volatile private var debugOn = false
+    private var lastLoggedW = 0
+    private var lastLoggedH = 0
     private val smoother = MatchSmoother(holdMs = 800L)
     private var lastResultAt = 0L
 
@@ -136,6 +144,12 @@ class MainActivity : ComponentActivity() {
             setZoom(zoomSteps[zoomStepIndex])
         }
 
+        countView.setOnLongClickListener {
+            debugOn = !debugOn
+            if (!debugOn) overlay.setDebug(emptyList(), null)
+            Toast.makeText(this, if (debugOn) R.string.debug_on else R.string.debug_off, Toast.LENGTH_SHORT).show()
+            true
+        }
         setupTouch()
         updateCount(0)
         permissionButton.setOnClickListener { onPermissionButton() }
@@ -269,39 +283,70 @@ class MainActivity : ComponentActivity() {
         camera = cam
         cam.cameraControl.enableTorch(torchButton.isChecked && cam.cameraInfo.hasFlashUnit())
         setZoom(zoomSteps[zoomStepIndex])
+        analysis.resolutionInfo?.let {
+            Log.i("NumberFinder", "analysis resolution selected: ${it.resolution} rotation=${it.rotationDegrees}")
+        }
     }
 
-    @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun analyze(rec: TextRecognizer, proxy: ImageProxy) {
         val q = query
         val media = proxy.image
-        if (q.isEmpty() || media == null) {
+        if ((q.isEmpty() && !debugOn) || media == null) {
             proxy.close()
-            // Nothing to search for: show nothing (the field's listener already cleared the overlay).
             return
         }
         val rotation = proxy.imageInfo.rotationDegrees
-        val (w, h) = ViewTransform.uprightSize(proxy.width, proxy.height, rotation)
+        val bw = proxy.width
+        val bh = proxy.height
+        // CameraX's own buffer -> PreviewView transform (handles rotation, crop and scale). ML Kit reports its
+        // boxes in the unrotated buffer space, which is exactly the source space of this transform.
+        val source = try { ImageProxyTransformFactory().getOutputTransform(proxy) } catch (e: Exception) { null }
         val input = InputImage.fromMediaImage(media, rotation)
         rec.process(input)
             .addOnSuccessListener(ContextCompat.getMainExecutor(this)) { text ->
-                if (q == query) onResult(MlKitAdapter.toLines(text), q, w, h)
+                onResult(MlKitAdapter.toLines(text), q, bw, bh, rotation, source)
             }
             .addOnCompleteListener { proxy.close() }
     }
 
-    /** Runs on the main thread. [w]/[h] is the size of the upright image the OCR coordinates refer to. */
-    private fun onResult(lines: List<OcrLine>, q: String, w: Int, h: Int) {
+    /** Runs on the main thread. Line coordinates are in the unrotated [bw]x[bh] camera buffer. */
+    private fun onResult(lines: List<OcrLine>, q: String, bw: Int, bh: Int, rotation: Int, source: OutputTransform?) {
         val vw = previewView.width.toFloat()
         val vh = previewView.height.toFloat()
         if (vw <= 0f || vh <= 0f) return
-        val t = ViewTransform(w, h, vw, vh)
-        val found = DigitMatcher.find(lines, q).map { Match(t.map(it.box), it.fuzzy) }
-            .filter { ViewTransform.isVisible(it.box, vw, vh) }
+
+        val fallback = BufferToView(bw, bh, rotation, vw, vh)
+        var coordinate: CoordinateTransform? = null
+        val target = previewView.outputTransform
+        if (source != null && target != null) {
+            coordinate = try { CoordinateTransform(source, target) } catch (e: Exception) { null }
+        }
+        val mapper: (Quad) -> Quad = if (coordinate != null) { quad ->
+            val pts = FloatArray(8)
+            quad.points.forEachIndexed { i, p -> pts[i * 2] = p.x; pts[i * 2 + 1] = p.y }
+            coordinate.mapPoints(pts)
+            Quad(Pt(pts[0], pts[1]), Pt(pts[2], pts[3]), Pt(pts[4], pts[5]), Pt(pts[6], pts[7]))
+        } else { quad -> fallback.map(quad) }
+
+        if (bw != lastLoggedW || bh != lastLoggedH) {
+            lastLoggedW = bw; lastLoggedH = bh
+            Log.i("NumberFinder", "analysis buffer ${bw}x$bh rotation=$rotation view=${vw.toInt()}x${vh.toInt()} " +
+                "mapper=${if (coordinate != null) "CameraX" else "fallback"}")
+        }
+
+        val found = if (q.isEmpty()) emptyList() else
+            DigitMatcher.find(lines, q).map { Match(mapper(it.box), it.fuzzy) }
+                .filter { ViewTransform.isVisible(it.box, vw, vh) }
         val shown = smoother.update(SystemClock.elapsedRealtime(), found)
         overlay.setQuads(shown.map { it.box })
-        updateCount(found.size)
-        lastResultAt = SystemClock.elapsedRealtime()
+        updateCount(shown.size)
+
+        if (debugOn) {
+            val dl = lines.mapNotNull { l -> l.quad?.let { OverlayView.DebugLine(mapper(it), l.text) } }
+            val info = "OCR buffer ${bw}x$bh  rot=$rotation  view=${vw.toInt()}x${vh.toInt()}\n" +
+                "mapper=${if (coordinate != null) "CameraX" else "fallback"}  lines=${lines.size}  query=$q  matches=${found.size}"
+            overlay.setDebug(dl, info)
+        }
     }
 
     private fun updateCount(n: Int) {
