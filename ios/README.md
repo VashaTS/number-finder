@@ -10,6 +10,15 @@ inside numeric words (1 substitution for 4–6 digits, 2 for 7–9, none for 1�
 pinch + 1×/2×/3×/5× zoom (1× = wide lens on multi-camera iPhones), tap to focus, torch, permission flow with
 “Open Settings”, debug overlay (long-press the counter), English + Polish.
 
+## SCAN (high-detail photo) and AUTO
+Live OCR only reads labels up close, so like Android 1.1.0 there is a **SCAN** button: it takes a max-quality photo
+(`AVCapturePhotoOutput`, quality prioritisation, up to ~12 MP), runs Vision on an overview of the whole picture plus
+overlapping 1600 px tiles (320 px overlap; matches touching an interior cut edge are dropped, duplicates merged,
+exact readings beat look-alike ones — `Core/Tiling.swift`, a port of `Tiling.kt` with its tests), and shows the frozen
+photo with red boxes, zoomable (pinch / double-tap). The number can be edited there; **LIVE** goes back to the camera.
+**AUTO** (off by default) scans the current 4K video frame every ~2 s (silently, no shutter sound) and freezes + vibrates
+when the number is found.
+
 ## Coordinates
 The camera buffer stays landscape; Vision is given `.right` (back camera, portrait), so it reports boxes in the upright
 picture with a bottom-left origin. `Geometry.swift` flips Y and maps with aspect-fill to the preview (which uses

@@ -36,18 +36,48 @@ struct ContentView: View {
                 .allowsHitTesting(false)
             }
 
+            if let img = model.scanImage {
+                ZoomableImageView(image: img)
+                    .ignoresSafeArea()
+            }
+
             VStack(spacing: 0) {
                 topBar
                 Spacer()
-                ZStack {
-                    counter
-                    HStack {
-                        Spacer()
-                        zoomButton
+                if model.scan != nil {
+                    VStack(spacing: 10) {
+                        counter
+                        Button { model.closeScan() } label: { pill(L("live"), filled: true) }
                     }
-                    .padding(.trailing, 16)
+                    .padding(.bottom, 16)
+                } else {
+                    VStack(spacing: 10) {
+                        counter
+                        ZStack {
+                            HStack {
+                                Button { model.setAuto(!model.autoOn) } label: { pill(model.autoOn ? L("auto_on") : L("auto_off"), filled: model.autoOn) }
+                                    .accessibilityLabel(L("auto_scan"))
+                                Spacer()
+                                zoomButton
+                            }
+                            Button {
+                                fieldFocused = false
+                                if !model.startScan() { showToast(L("scan_type_first")) }
+                            } label: { pill(L("scan"), filled: true, big: true) }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    .padding(.bottom, 16)
                 }
-                .padding(.bottom, 16)
+            }
+
+            if model.scanPhase != .idle {
+                VStack(spacing: 14) {
+                    ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white)).scaleEffect(1.4)
+                    Text(scanPhaseText).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                }
+                .padding(28)
+                .background(RoundedRectangle(cornerRadius: 18).fill(Color.black.opacity(0.75)))
             }
 
             if let toast {
@@ -78,6 +108,12 @@ struct ContentView: View {
             case .background: model.stop()
             default: break
             }
+        }
+        .onChange(of: model.scanError) { err in
+            if let err { showToast(err); model.scanError = nil }
+        }
+        .onChange(of: model.scan != nil) { shown in
+            if shown, let s = model.scan { showToast(String(format: L("photo_hint"), s.tookSeconds)) }
         }
         .onChange(of: text) { newValue in
             var digits = DigitMatcher.normalizeQuery(newValue)
@@ -134,8 +170,34 @@ struct ContentView: View {
 
     private var counterText: String {
         if model.query.isEmpty { return L("hint_type") }
+        if model.scan != nil {
+            let n = model.scanMatchCount
+            return n == 0 ? L("count_none_photo") : String(format: L("count_found_photo"), n)
+        }
         let n = model.displayed.count
         return n == 0 ? L("count_none") : String(format: L("count_found"), n)
+    }
+
+    private var counterHighlighted: Bool {
+        model.scan != nil ? model.scanMatchCount > 0 : !model.displayed.isEmpty
+    }
+
+    private var scanPhaseText: String {
+        switch model.scanPhase {
+        case .idle: return ""
+        case .capturing: return L("scanning_capture")
+        case let .scanning(done, total): return String(format: L("scanning_progress"), done, total)
+        }
+    }
+
+    private func pill(_ title: String, filled: Bool, big: Bool = false) -> some View {
+        Text(title)
+            .font(.system(size: big ? 17 : 14, weight: .bold))
+            .foregroundColor(.white)
+            .padding(.horizontal, big ? 26 : 16)
+            .frame(height: big ? 56 : 44)
+            .background(Capsule().fill(filled ? Color(red: 0.85, green: 0.12, blue: 0.12) : Color.black.opacity(0.55)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.5), lineWidth: 1))
     }
 
     private var counter: some View {
@@ -143,7 +205,9 @@ struct ContentView: View {
             .font(.system(size: 16))
             .foregroundColor(.white)
             .padding(.horizontal, 18).padding(.vertical, 8)
-            .background(Capsule().fill(model.displayed.isEmpty ? Color.black.opacity(0.6) : Color.red.opacity(0.85)))
+            .multilineTextAlignment(.center)
+            .background(Capsule().fill(counterHighlighted ? Color.red.opacity(0.85) : Color.black.opacity(0.6)))
+            .padding(.horizontal, 16)
             .onLongPressGesture {
                 model.debugOn.toggle()
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()

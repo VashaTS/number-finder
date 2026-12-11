@@ -16,3 +16,15 @@
 "debug_off" = "Debug view off";
 "clear" = "Clear";
 "done" = "Done";
+"scan" = "SCAN";
+"live" = "LIVE";
+"auto_scan" = "Auto scan";
+"auto_on" = "AUTO ON";
+"auto_off" = "AUTO";
+"scanning_capture" = "Taking photo…";
+"scanning_progress" = "Scanning %d/%d…";
+"scan_type_first" = "Type the number first, then press Scan";
+"scan_failed" = "Scan failed. Try again.";
+"count_found_photo" = "Found: %d (photo)";
+"count_none_photo" = "Not found in the photo – pinch to zoom, or try again closer";
+"photo_hint" = "Photo scanned in %.1f s. Pinch / double-tap to zoom.";

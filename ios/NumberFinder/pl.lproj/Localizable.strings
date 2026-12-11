@@ -16,3 +16,15 @@
 "debug_off" = "Widok diagnostyczny wyłączony";
 "clear" = "Wyczyść";
 "done" = "Gotowe";
+"scan" = "SKANUJ";
+"live" = "NA ŻYWO";
+"auto_scan" = "Automatyczne skanowanie";
+"auto_on" = "AUTO WŁ.";
+"auto_off" = "AUTO";
+"scanning_capture" = "Robię zdjęcie…";
+"scanning_progress" = "Skanowanie %d/%d…";
+"scan_type_first" = "Najpierw wpisz numer, potem naciśnij Skanuj";
+"scan_failed" = "Skanowanie nie powiodło się. Spróbuj ponownie.";
+"count_found_photo" = "Znaleziono: %d (zdjęcie)";
+"count_none_photo" = "Nie znaleziono na zdjęciu – powiększ gestem lub spróbuj bliżej";
+"photo_hint" = "Zdjęcie przeskanowane w %.1f s. Powiększaj gestem lub dwukrotnym dotknięciem.";
