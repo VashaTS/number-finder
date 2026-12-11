@@ -31,6 +31,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const root = path.join(here, '..', 'public');
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p === '/index.html') { res.writeHead(307, { location: '/' }); res.end(); return; } // like Workers static assets
   if (p.endsWith('/')) p += 'index.html';
   const f = path.join(root, p);
   if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); res.end('nf'); return; }
@@ -38,7 +39,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(f).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}/`;
+const base = process.env.BASE_URL || `http://127.0.0.1:${server.address().port}/`;
 
 let failures = 0;
 const check = (ok, msg) => { console.log(ok ? '  PASS' : '  FAIL', msg); if (!ok) failures++; };

@@ -24,6 +24,7 @@ function serve() {
   const root = path.join(here, '..', 'public');
   const server = http.createServer((req, res) => {
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p === '/index.html') { res.writeHead(307, { location: '/' }); res.end(); return; } // like Workers static assets
     if (p.endsWith('/')) p += 'index.html';
     const f = path.join(root, p);
     if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); res.end('nf'); return; }

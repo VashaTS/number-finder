@@ -1,12 +1,12 @@
 // Service worker: makes the app work offline.
 //  - app shell (html/js/css/icons): network first, cache fallback (so a deploy shows up on the next visit)
 //  - OCR engine files under /vendor/: cache first (big, never change without a new file name / version bump)
-const VERSION = 'nf-web-1.0.0';
+const VERSION = 'nf-web-1.0.1';
 const SHELL = `${VERSION}-shell`;
 const VENDOR = `${VERSION}-vendor`;
 
 const SHELL_FILES = [
-  './', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest',
+  './', 'app.js', 'style.css', 'manifest.webmanifest',
   'js/geometry.js', 'js/i18n.js', 'js/live.js', 'js/matcher.js', 'js/ocr.js', 'js/scan.js', 'js/tiling.js', 'js/viewer.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
@@ -59,7 +59,7 @@ self.addEventListener('fetch', (e) => {
       if (res.ok) cache.put(req, res.clone());
       return res;
     } catch (err) {
-      const hit = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('index.html') : null);
+      const hit = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('./') : null);
       if (hit) return hit;
       throw err;
     }
