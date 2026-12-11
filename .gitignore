@@ -34,3 +34,4 @@ ios/*.ipa
 ios/*.xcresult
 ios/test.log
 xcuserdata/
+*.ipa
