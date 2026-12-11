@@ -1,3 +1,4 @@
-Znajdź numer 1.1.0
-- Nowy przycisk SKANUJ: robi zdjęcie w pełnej rozdzielczości i przeszukuje je kafelkami, więc znajdziesz numer z większej odległości.
-- Powiększalne zdjęcie z czerwonymi ramkami; opcjonalne AUTO.
+Znajdź numer 1.2.0
+- Nowy przycisk "Aparat": zrób zdjęcie aparatem telefonu (pełna jakość) i przeszukaj je dokładnie.
+- Szukanie na zdjęciach z galerii lub udostępnionych do aplikacji.
+- Ostrzejszy Szybki skan; powiększenie pokazuje pełny szczegół zdjęcia.

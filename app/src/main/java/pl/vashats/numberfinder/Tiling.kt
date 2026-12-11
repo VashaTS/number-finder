@@ -116,3 +116,54 @@ object ScanMerger {
         return MergedScan(dedupeMatches(matches), dedupeLines(lines))
     }
 }
+
+/** Scan passes, cheapest first. A later pass only runs when the earlier ones found nothing (or the user asks for more). */
+enum class Stage { COARSE, FULL, DEEP }
+
+/**
+ * One pass: tiles of [tileFull] x [tileFull] full-resolution pixels, decoded at 1/[sample], then scaled by [upscale]
+ * before OCR. COARSE also OCRs a downscaled overview of the whole picture.
+ */
+data class StageSpec(
+    val stage: Stage,
+    val sample: Int,
+    val tileFull: Int,
+    val overlapFull: Int,
+    val upscale: Int,
+    val overview: Boolean,
+)
+
+object StagePlan {
+    const val BITMAP_TILE = 1280        // pixels handed to ML Kit per tile edge
+    const val BITMAP_OVERLAP = 256
+    const val MAX_COARSE_LONG_SIDE = 4608
+    const val DEEP_MAX_LONG_SIDE = 5000 // 2x upscaling a 50 MP picture would mean >100 tiles
+    const val DEEP_TILE = 768
+    const val DEEP_OVERLAP = 160
+
+    fun stages(uprightW: Int, uprightH: Int): List<StageSpec> {
+        val long = maxOf(uprightW, uprightH)
+        val s0 = TileGrid.sampleFor(long, MAX_COARSE_LONG_SIDE)
+        val out = ArrayList<StageSpec>()
+        out.add(StageSpec(Stage.COARSE, s0, BITMAP_TILE * s0, BITMAP_OVERLAP * s0, 1, overview = true))
+        // The picture is bigger than the coarse pass can see: a second pass at full resolution, so nothing is ever thrown away.
+        if (s0 > 1) out.add(StageSpec(Stage.FULL, 1, BITMAP_TILE, BITMAP_OVERLAP, 1, overview = false))
+        // Tiny text: 2x upscaled half-size tiles.
+        if (long <= DEEP_MAX_LONG_SIDE) out.add(StageSpec(Stage.DEEP, 1, DEEP_TILE, DEEP_OVERLAP, 2, overview = false))
+        return out
+    }
+
+    /** What to run for a fresh scan: everything up to a found match, but DEEP only when there is a number to look for. */
+    fun fresh(uprightW: Int, uprightH: Int, haveQuery: Boolean): List<StageSpec> =
+        stages(uprightW, uprightH).filter { haveQuery || it.stage != Stage.DEEP }
+}
+
+/** EXIF orientation tag -> clockwise rotation that makes the stored pixels upright (mirroring is ignored). */
+object ExifRotation {
+    fun fromOrientation(orientation: Int): Int = when (orientation) {
+        3, 4 -> 180
+        6, 5 -> 90
+        8, 7 -> 270
+        else -> 0
+    }
+}

@@ -17,17 +17,24 @@
     <string name="no_torch">This device has no flashlight.</string>
     <string name="debug_on">Debug view on: yellow = all recognised lines (long-press the counter to turn off)</string>
     <string name="debug_off">Debug view off</string>
-    <string name="scan">SCAN</string>
+    <string name="scan">QUICK SCAN</string>
     <string name="live">LIVE</string>
-    <string name="auto_scan">Auto scan</string>
-    <string name="auto_on">AUTO ON</string>
-    <string name="auto_off">AUTO</string>
     <string name="scanning_capture">Taking photo…</string>
-    <string name="scanning_progress">Scanning %1$d/%2$d…</string>
     <string name="scan_type_first">Type the number first, then press Scan</string>
     <string name="scan_failed">Scan failed. Try again.</string>
     <string name="scan_unavailable">High-detail photo is not available on this device.</string>
     <string name="count_found_photo">Found: %1$d (photo)</string>
-    <string name="count_none_photo">Not found in the photo – pinch to zoom, or try again closer</string>
-    <string name="photo_hint">Photo scanned in %1$.1f s. Pinch / double-tap to zoom.</string>
+    <string name="count_none_photo">Not found yet – pinch to zoom, or tap SEARCH DEEPER</string>
+    <string name="camera_app">Camera app\n(best quality)</string>
+    <string name="gallery">GALLERY</string>
+    <string name="deeper">SEARCH DEEPER</string>
+    <string name="scan_preparing">Preparing camera…</string>
+    <string name="scan_focusing">Focusing…</string>
+    <string name="scan_stage_coarse">Scanning %1$d/%2$d…</string>
+    <string name="scan_stage_full">Full-resolution pass %1$d/%2$d…</string>
+    <string name="scan_stage_deep">Deep pass (tiny text) %1$d/%2$d…</string>
+    <string name="cancel">CANCEL</string>
+    <string name="import_failed">Could not open that picture.</string>
+    <string name="no_camera_app">No camera app found.</string>
+    <string name="photo_note">Photo %1$.1f MP</string>
 </resources>

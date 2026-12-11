@@ -11,19 +11,21 @@ label on a shelf full of them.
 * Boxes stay for ~0.8 s after OCR misses a frame, so they do not flicker.
 * English and Polish UI (system language). minSdk 24, target 36. Package `pl.vashats.numberfinder`.
 
-## High-detail scan (1.1.0)
-The **SCAN** button takes a full-resolution still (CameraX `ImageCapture`, maximize-quality, max size, current zoom and a
-centre focus first), then runs ML Kit over it: one overview pass of the whole picture plus overlapping 1280 px tiles
-(256 px overlap; pictures above 4608 px are decoded at 1/2 so there are never more than ~12 tiles). Tiles are decoded
-straight from the JPEG (`BitmapRegionDecoder`), rotated upright by us and OCR'd with rotation 0, so coordinates are
-unambiguous. Results are merged: matches touching a tile's cut edge are ignored (a cut "64915" must not read as 6491),
-duplicates from the overlaps are collapsed. The result is a frozen, zoomable photo with red boxes; the query can be
-edited on the photo without rescanning. **AUTO** takes such a still every ~2 s in the background (off by default),
-and freezes the photo + vibrates when the number is found.
+## High-detail photo scan (1.2.0)
+Three ways to get a sharp photo, all ending in the same tiled OCR and a zoomable result:
+* **Camera app** (primary): launches the phone's own camera app (`ACTION_IMAGE_CAPTURE` into a FileProvider file), so the photo has the stock camera's quality and multi-frame processing.
+* **Gallery** and **Share → Number Finder** (`ACTION_SEND image/*`): analyse any existing photo.
+* **Quick scan**: in-app still. Live analysis is unbound and only preview + a max-size `ImageCapture` (JPEG quality 100) are bound, with CameraX Extensions AUTO, then HDR, when the phone offers them; autofocus is given time to settle.
+
+The photo stays a file; nothing is downsampled for OCR or display. OCR passes (cheapest first, later ones only if nothing was found
+or when you press SEARCH DEEPER): COARSE = overview + 1280 px tiles (256 px overlap) decoded with `BitmapRegionDecoder`;
+FULL = the same at full resolution for pictures above 4608 px; DEEP = 768 px tiles upscaled 2x for tiny text. Tiles are rotated
+upright by us (EXIF rotation) and OCR'd with rotation 0. Matches touching a tile's cut edge are ignored (a cut "64915" must not read as 6491), duplicates from the overlaps are collapsed.
+The result view (`ScanPhotoView`) shows a small overview bitmap and decodes sharp tiles from the full-resolution file for whatever part you zoom into.
 
 ## Debug view
 Long-press the counter pill at the bottom: yellow boxes show every line the OCR recognised (with its text), plus the
-analysis buffer size, rotation and which coordinate mapper is in use. Long-press again to turn it off.
+analysis buffer size, rotation and which coordinate mapper is in use; on a photo also the JPEG size in MP, EXIF rotation, source, extension mode, per-pass times. Long-press again to turn it off.
 
 ## Coordinates (lesson from 1.0.0)
 ML Kit reports boxes in the *unrotated camera buffer*, not the upright picture. 1.0.0 treated them as upright, which on a

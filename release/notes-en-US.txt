@@ -1,3 +1,4 @@
-Number Finder 1.1.0
-- New SCAN button: takes a full-resolution photo and searches it in detail tiles, so you can find numbers much farther from the shelf.
-- Zoomable photo with red boxes; optional AUTO scan.
+Number Finder 1.2.0
+- New "Camera app" button: take the photo with the phone's own camera (full quality) and search it in detail.
+- Search photos from the gallery or share them into the app.
+- Sharper in-app Quick scan; zoom shows full photo detail.

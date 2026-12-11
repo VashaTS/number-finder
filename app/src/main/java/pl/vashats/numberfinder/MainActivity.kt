@@ -8,9 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.widget.ProgressBar
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
@@ -24,10 +21,12 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.ToggleButton
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -40,24 +39,31 @@ import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.camera.view.transform.CoordinateTransform
 import androidx.camera.view.transform.ImageProxyTransformFactory
 import androidx.camera.view.transform.OutputTransform
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 @androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class, androidx.camera.core.ExperimentalGetImage::class)
 class MainActivity : ComponentActivity() {
+
+    private companion object { const val TAG = "NumberFinder" }
 
     private lateinit var previewView: PreviewView
     private lateinit var overlay: OverlayView
@@ -66,9 +72,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var torchButton: ToggleButton
     private lateinit var zoomButton: TextView
     private lateinit var scanPhoto: ScanPhotoView
-    private lateinit var bottomPanel: View
     private lateinit var scanButton: Button
-    private lateinit var autoToggle: ToggleButton
+    private lateinit var cameraButton: Button
+    private lateinit var galleryButton: Button
+    private lateinit var deepButton: Button
     private lateinit var scanProgress: ProgressBar
     private lateinit var permissionPanel: View
     private lateinit var permissionText: TextView
@@ -76,36 +83,52 @@ class MainActivity : ComponentActivity() {
 
     private var recognizer: TextRecognizer? = null
     private var scanRecognizer: TextRecognizer? = null
-    private lateinit var scanExecutor: ExecutorService
-    private var imageCapture: ImageCapture? = null
-    private val handler = Handler(Looper.getMainLooper())
-    @Volatile private var scanBusy = false
-    @Volatile private var scanCancelled = false
-    private var photoMode = false
-    private var scanData: ScanData? = null
-    private var autoScan = false
-    private var lastCaptureInfo = ""
-    @Volatile private var lastOcrMs = 0L
-    private val autoRunnable = Runnable { autoTick() }
     private lateinit var analysisExecutor: ExecutorService
+    private lateinit var scanExecutor: ExecutorService
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var provider: ProcessCameraProvider? = null
+    private var preview: Preview? = null
+    private var analysis: ImageAnalysis? = null
     private var camera: Camera? = null
     private var cameraStarted = false
     private var permissionAskedOnce = false
 
     @Volatile private var query: String = ""
     @Volatile private var debugOn = false
+    @Volatile private var scanBusy = false
+    @Volatile private var scanCancelled = false
+    @Volatile private var lastOcrMs = 0L
     private var lastLoggedW = 0
     private var lastLoggedH = 0
     private val smoother = MatchSmoother(holdMs = 800L)
-    private var lastResultAt = 0L
+
+    private var photoMode = false
+    private var scanData: ScanData? = null
+    private var stillInfo = ""
 
     private val zoomSteps = floatArrayOf(1f, 2f, 3f, 5f)
     private var zoomStepIndex = 0
+    private var zoomRatio = 1f
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) showCamera() else showPermissionDenied()
         }
+
+    /** The phone's own camera app writes the full-quality photo straight into our cache file. */
+    private val cameraAppLauncher =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            val f = cameraFile()
+            if (ok && f.exists() && f.length() > 0) importFile("camera app") { Photo.open(this, f) }
+        }
+
+    private val pickLauncher =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) importFile("gallery") { Photo.fromUri(this, uri) }
+        }
+
+    private fun cameraFile() = File(Photo.dir(this), "camera.jpg")
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,9 +144,10 @@ class MainActivity : ComponentActivity() {
         torchButton = findViewById(R.id.torch)
         zoomButton = findViewById(R.id.zoom)
         scanPhoto = findViewById(R.id.scanPhoto)
-        bottomPanel = findViewById(R.id.bottomPanel)
         scanButton = findViewById(R.id.scanButton)
-        autoToggle = findViewById(R.id.autoToggle)
+        cameraButton = findViewById(R.id.cameraButton)
+        galleryButton = findViewById(R.id.galleryButton)
+        deepButton = findViewById(R.id.deepButton)
         scanProgress = findViewById(R.id.scanProgress)
         permissionPanel = findViewById(R.id.permissionPanel)
         permissionText = findViewById(R.id.permissionText)
@@ -131,6 +155,7 @@ class MainActivity : ComponentActivity() {
 
         // Edge-to-edge: keep the controls out of the system bars.
         val topBar = findViewById<View>(R.id.topBar)
+        val bottomPanel = findViewById<View>(R.id.bottomPanel)
         val topPad = topBar.paddingTop
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -174,28 +199,50 @@ class MainActivity : ComponentActivity() {
 
         countView.setOnLongClickListener {
             debugOn = !debugOn
-            if (!debugOn) overlay.setDebug(emptyList(), null)
-            if (photoMode) showScanMatches()
+            if (!debugOn) { overlay.setDebug(emptyList(), null); scanPhoto.setInfo(null) }
             Toast.makeText(this, if (debugOn) R.string.debug_on else R.string.debug_off, Toast.LENGTH_SHORT).show()
+            if (photoMode) showScanMatches()
             true
         }
-        scanButton.setOnClickListener { if (photoMode) leavePhotoMode() else startScan(auto = false) }
-        autoToggle.setOnCheckedChangeListener { _, on ->
-            autoScan = on
-            handler.removeCallbacks(autoRunnable)
-            if (on) {
-                if (query.isEmpty()) Toast.makeText(this, R.string.scan_type_first, Toast.LENGTH_SHORT).show()
-                handler.postDelayed(autoRunnable, 1500)
+
+        scanButton.setOnClickListener {
+            when {
+                scanBusy -> scanCancelled = true
+                photoMode -> leavePhotoMode()
+                else -> startQuickScan()
             }
         }
+        cameraButton.setOnClickListener { openCameraApp() }
+        galleryButton.setOnClickListener { pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        deepButton.setOnClickListener { searchDeeper() }
+
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (photoMode) leavePhotoMode() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                if (photoMode && !scanBusy) leavePhotoMode()
+                else if (scanBusy) scanCancelled = true
+                else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
             }
         })
+
         setupTouch()
         updateCount(0)
         permissionButton.setOnClickListener { onPermissionButton() }
+
+        if (savedInstanceState == null) handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
+    }
+
+    /** A photo shared into the app (gallery / camera app "Share" -> Number Finder). */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("image/") != true) return
+        val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: return
+        intent.action = null
+        importFile("shared") { Photo.fromUri(this, uri) }
     }
 
     // ---- touch: tap to focus, pinch to zoom ----
@@ -228,6 +275,7 @@ class MainActivity : ComponentActivity() {
         val cam = camera ?: return
         val state = cam.cameraInfo.zoomState.value ?: return
         val r = ratio.coerceIn(state.minZoomRatio, minOf(state.maxZoomRatio, 8f))
+        zoomRatio = r
         cam.cameraControl.setZoomRatio(r)
         zoomButton.text = if (r >= 10f || r % 1f < 0.05f) "${r.toInt()}×" else String.format(java.util.Locale.ROOT, "%.1f×", r)
     }
@@ -245,7 +293,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (autoScan) scheduleAuto()
         if (hasCameraPermission()) showCamera()
         else if (!permissionAskedOnce) {
             permissionAskedOnce = true
@@ -260,16 +307,15 @@ class MainActivity : ComponentActivity() {
     private fun showPermissionRationale() {
         permissionText.setText(R.string.permission_needed)
         permissionButton.setText(R.string.grant_permission)
-        permissionPanel.visibility = View.VISIBLE
+        permissionPanel.visibility = if (photoMode) View.GONE else View.VISIBLE
     }
 
     private fun showPermissionDenied() {
         permissionText.setText(R.string.permission_denied)
-        // If the system will no longer show the dialog, the only way forward is the settings screen.
         val canAskAgain = shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
         permissionButton.setText(if (canAskAgain) R.string.grant_permission else R.string.open_settings)
         permissionButton.tag = if (canAskAgain) null else "settings"
-        permissionPanel.visibility = View.VISIBLE
+        permissionPanel.visibility = if (photoMode) View.GONE else View.VISIBLE
     }
 
     private fun onPermissionButton() {
@@ -280,16 +326,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---- camera + OCR ----
+    // ---- camera: live mode (preview + analysis) ----
 
     private fun showCamera() {
-        permissionPanel.visibility = View.GONE
+        if (!photoMode) permissionPanel.visibility = View.GONE
         if (cameraStarted) return
         cameraStarted = true
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
-                bindCamera(future.get())
+                provider = future.get()
+                bindLive()
             } catch (e: Exception) {
                 cameraStarted = false
                 Toast.makeText(this, R.string.camera_error, Toast.LENGTH_LONG).show()
@@ -297,67 +344,47 @@ class MainActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun bindCamera(provider: ProcessCameraProvider) {
-        val rec = recognizer ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { recognizer = it }
-
-        val preview = Preview.Builder()
-            .setResolutionSelector(
-                ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                    .build()
-            ).build()
-        preview.setSurfaceProvider(previewView.surfaceProvider)
-
-        // Small digits from a distance need pixels: ask for ~8 MP (3264x2448) at 4:3, same aspect as the preview so both
-        // use-cases see the same field of view and the overlay maths stays a plain "scale to cover + centre".
-        val analysis = ImageAnalysis.Builder()
-            .setResolutionSelector(
-                ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                    .setResolutionStrategy(
-                        ResolutionStrategy(Size(3264, 2448), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
-                    ).build()
-            )
-            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)   // drop frames while OCR is busy
-            .build()
-        analysis.setAnalyzer(analysisExecutor) { proxy -> analyze(rec, proxy) }
-
-        // Full-resolution still for the high-detail scan (maximum size the sensor/ISP offers at 4:3).
-        val capture = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-            .setResolutionSelector(
-                ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                    .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
-                    .build()
-            )
-            .setJpegQuality(95)
-            .build()
-
-        provider.unbindAll()
-        val cam = try {
-            provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis, capture).also { imageCapture = capture }
-        } catch (e: IllegalArgumentException) {
-            // This device can't run preview + analysis + max-size still together: live mode still works, scan does not.
-            Log.w("NumberFinder", "cannot bind ImageCapture together with analysis", e)
-            imageCapture = null
-            provider.unbindAll()
-            provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+    private fun ensureUseCases() {
+        if (preview == null) {
+            preview = Preview.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .build()
+                ).build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
         }
-        camera = cam
-        logSupportedSizes()
-        cam.cameraControl.enableTorch(torchButton.isChecked && cam.cameraInfo.hasFlashUnit())
-        setZoom(zoomSteps[zoomStepIndex])
-        analysis.resolutionInfo?.let {
-            Log.i("NumberFinder", "analysis resolution selected: ${it.resolution} rotation=${it.rotationDegrees}")
-        }
-        capture.resolutionInfo?.let {
-            lastCaptureInfo = "still ${it.resolution.width}x${it.resolution.height}"
-            Log.i("NumberFinder", "capture resolution selected: ${it.resolution}")
+        if (analysis == null) {
+            val rec = recognizer ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { recognizer = it }
+            // ~8 MP at 4:3, the same aspect as the preview so both see the same field of view.
+            analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(Size(3264, 2448), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                        ).build()
+                )
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build().also { a -> a.setAnalyzer(analysisExecutor) { proxy -> analyze(rec, proxy) } }
         }
     }
 
-    /** Logs the biggest YUV (live) and JPEG (still) sizes the phone offers, to see how much headroom there is. */
+    private fun bindLive() {
+        val p = provider ?: return
+        ensureUseCases()
+        p.unbindAll()
+        val cam = p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview!!, analysis!!)
+        camera = cam
+        afterBind(cam)
+        analysis?.resolutionInfo?.let { Log.i(TAG, "analysis resolution selected: ${it.resolution} rotation=${it.rotationDegrees}") }
+        logSupportedSizes()
+    }
+
+    private fun afterBind(cam: Camera) {
+        cam.cameraControl.enableTorch(torchButton.isChecked && cam.cameraInfo.hasFlashUnit())
+        handler.post { setZoom(zoomRatio) }
+    }
+
     @SuppressLint("UnsafeOptInUsageError")
     private fun logSupportedSizes() {
         try {
@@ -365,11 +392,14 @@ class MainActivity : ComponentActivity() {
             val map = c2.getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val yuv = map?.getOutputSizes(android.graphics.ImageFormat.YUV_420_888)?.maxByOrNull { it.width.toLong() * it.height }
             val jpeg = map?.getOutputSizes(android.graphics.ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height }
-            Log.i("NumberFinder", "camera offers max YUV=$yuv max JPEG=$jpeg")
+            Log.i(TAG, "camera offers max YUV=$yuv max JPEG=$jpeg")
+            stillInfo = "cam max JPEG=${jpeg?.width}x${jpeg?.height}"
         } catch (e: Exception) {
-            Log.i("NumberFinder", "could not read supported sizes: $e")
+            Log.i(TAG, "could not read supported sizes: $e")
         }
     }
+
+    // ---- live OCR ----
 
     private fun analyze(rec: TextRecognizer, proxy: ImageProxy) {
         val q = query
@@ -381,8 +411,7 @@ class MainActivity : ComponentActivity() {
         val rotation = proxy.imageInfo.rotationDegrees
         val bw = proxy.width
         val bh = proxy.height
-        // CameraX's own buffer -> PreviewView transform (handles rotation, crop and scale). ML Kit reports its
-        // boxes in the unrotated buffer space, which is exactly the source space of this transform.
+        // ML Kit reports boxes in the unrotated buffer space; CameraX's transform maps that onto the PreviewView.
         val source = try { ImageProxyTransformFactory().getOutputTransform(proxy) } catch (e: Exception) { null }
         val input = InputImage.fromMediaImage(media, rotation)
         val t0 = SystemClock.elapsedRealtime()
@@ -415,8 +444,7 @@ class MainActivity : ComponentActivity() {
 
         if (bw != lastLoggedW || bh != lastLoggedH) {
             lastLoggedW = bw; lastLoggedH = bh
-            Log.i("NumberFinder", "analysis buffer ${bw}x$bh rotation=$rotation view=${vw.toInt()}x${vh.toInt()} " +
-                "mapper=${if (coordinate != null) "CameraX" else "fallback"}")
+            Log.i(TAG, "analysis buffer ${bw}x$bh rotation=$rotation view=${vw.toInt()}x${vh.toInt()} mapper=${if (coordinate != null) "CameraX" else "fallback"}")
         }
 
         val found = if (q.isEmpty()) emptyList() else
@@ -428,7 +456,7 @@ class MainActivity : ComponentActivity() {
 
         if (debugOn) {
             val dl = lines.mapNotNull { l -> l.quad?.let { OverlayView.DebugLine(mapper(it), l.text) } }
-            val info = "OCR buffer ${bw}x$bh  rot=$rotation  view=${vw.toInt()}x${vh.toInt()}  ocr=${lastOcrMs}ms  $lastCaptureInfo\n" +
+            val info = "OCR buffer ${bw}x$bh  rot=$rotation  view=${vw.toInt()}x${vh.toInt()}  ocr=${lastOcrMs}ms  $stillInfo\n" +
                 "mapper=${if (coordinate != null) "CameraX" else "fallback"}  lines=${lines.size}  query=$q  matches=${found.size}"
             overlay.setDebug(dl, info)
         }
@@ -436,6 +464,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updateCount(n: Int) {
         countView.text = when {
+            query.isEmpty() && !photoMode -> getString(R.string.hint_type)
             query.isEmpty() -> getString(R.string.hint_type)
             photoMode && n == 0 -> getString(R.string.count_none_photo)
             photoMode -> getString(R.string.count_found_photo, n)
@@ -444,106 +473,227 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---- high-detail photo scan ----
+    // ---- high-detail still: preview + max-size ImageCapture only (analysis unbound), OEM extension if available ----
 
-    private fun startScan(auto: Boolean) {
-        if (scanBusy || photoMode) return
-        val capture = imageCapture
-        val cam = camera
-        if (capture == null || cam == null) {
-            if (!auto) Toast.makeText(this, R.string.scan_unavailable, Toast.LENGTH_LONG).show()
-            return
-        }
+    private fun startQuickScan() {
+        val p = provider
+        if (p == null || camera == null) { Toast.makeText(this, R.string.scan_unavailable, Toast.LENGTH_LONG).show(); return }
         if (query.isEmpty()) {
-            if (!auto) {
-                Toast.makeText(this, R.string.scan_type_first, Toast.LENGTH_SHORT).show()
-                queryField.requestFocus()
-            }
-            if (auto) scheduleAuto()
+            Toast.makeText(this, R.string.scan_type_first, Toast.LENGTH_SHORT).show()
+            queryField.requestFocus()
             return
         }
+        beginBusy(R.string.scan_preparing)
+        bindStill { capture, ext ->
+            if (capture == null) {
+                bindLive(); endBusy(); Toast.makeText(this, R.string.scan_unavailable, Toast.LENGTH_LONG).show()
+                return@bindStill
+            }
+            // let the new session start and autofocus settle before the shot
+            handler.postDelayed({
+                countView.text = getString(R.string.scan_focusing)
+                var fired = false
+                val shoot = Runnable {
+                    if (fired) return@Runnable
+                    fired = true
+                    handler.postDelayed({ takeStill(capture, ext) }, 250)
+                }
+                try {
+                    val centre = previewView.meteringPointFactory.createPoint(previewView.width / 2f, previewView.height / 2f)
+                    val action = FocusMeteringAction.Builder(centre, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+                        .disableAutoCancel().build()
+                    camera?.cameraControl?.startFocusAndMetering(action)?.addListener({ handler.post(shoot) }, ContextCompat.getMainExecutor(this))
+                    handler.postDelayed(shoot, 2500)
+                } catch (e: Exception) { shoot.run() }
+            }, 700)
+        }
+    }
+
+    /** Binds preview + a max-size ImageCapture only, trying CameraX extensions AUTO then HDR. [onReady] gets (capture or null, label). */
+    private fun bindStill(onReady: (ImageCapture?, String) -> Unit) {
+        val p = provider ?: return onReady(null, "")
+        ensureUseCases()
+        val capture = ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                    .build()
+            )
+            .setJpegQuality(100)
+            .build()
+        val base = CameraSelector.DEFAULT_BACK_CAMERA
+        p.unbindAll()
+        val fut = ExtensionsManager.getInstanceAsync(this, p)
+        fut.addListener({
+            val mgr = try { fut.get() } catch (e: Exception) { null }
+            var label = ""
+            var cam: Camera? = null
+            if (mgr != null) {
+                for ((mode, name) in listOf(ExtensionMode.AUTO to "AUTO", ExtensionMode.HDR to "HDR")) {
+                    try {
+                        if (mgr.isExtensionAvailable(base, mode)) {
+                            cam = p.bindToLifecycle(this, mgr.getExtensionEnabledCameraSelector(base, mode), preview!!, capture)
+                            label = name
+                            break
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "extension $name failed to bind", e)
+                        p.unbindAll()
+                    }
+                }
+            }
+            if (cam == null) {
+                try {
+                    cam = p.bindToLifecycle(this, base, preview!!, capture)
+                    label = "none"
+                } catch (e: Exception) {
+                    Log.w(TAG, "still bind failed", e)
+                    onReady(null, ""); return@addListener
+                }
+            }
+            camera = cam
+            afterBind(cam)
+            capture.resolutionInfo?.let { Log.i(TAG, "still resolution selected: ${it.resolution} extension=$label") }
+            onReady(capture, label)
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun takeStill(capture: ImageCapture, ext: String) {
+        countView.text = getString(R.string.scanning_capture)
+        Photo.clearOld(this)
+        val file = File(Photo.dir(this), "still-${System.currentTimeMillis()}.jpg")
+        val t0 = SystemClock.elapsedRealtime()
+        capture.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), scanExecutor,
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    val captureMs = SystemClock.elapsedRealtime() - t0
+                    handler.post { if (!isDestroyed) bindLive() }      // live preview + analysis come back at once
+                    val photo = Photo.open(this@MainActivity, file)
+                    Log.i(TAG, "still saved ${photo?.rawW}x${photo?.rawH} ext=$ext in $captureMs ms")
+                    if (photo == null) { handler.post { finishFailed() }; return }
+                    runPipeline(photo, "in-app still, ext=$ext, capture ${captureMs} ms")
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    Log.w(TAG, "capture failed", exception)
+                    handler.post { if (!isDestroyed) bindLive(); finishFailed() }
+                }
+            })
+    }
+
+    // ---- other ways in: the phone's camera app, the gallery, Share ----
+
+    private fun openCameraApp() {
+        if (scanBusy) return
+        val f = cameraFile()
+        try {
+            Photo.clearOld(this)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            cameraAppLauncher.launch(uri)
+        } catch (e: Exception) {
+            Log.w(TAG, "camera app launch failed", e)
+            Toast.makeText(this, R.string.no_camera_app, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importFile(source: String, load: () -> PhotoFile?) {
+        if (scanBusy) return
+        if (photoMode) leavePhotoMode()
+        beginBusy(R.string.scan_preparing)
+        scanExecutor.execute {
+            val photo = try { load() } catch (e: Exception) { Log.w(TAG, "import failed", e); null }
+            if (photo == null) handler.post { Toast.makeText(this, R.string.import_failed, Toast.LENGTH_LONG).show(); finishFailed() }
+            else runPipeline(photo, source)
+        }
+    }
+
+    // ---- the tiled OCR pipeline (scan executor) ----
+
+    private fun runPipeline(photo: PhotoFile, source: String) {
+        try {
+            val rec = scanRecognizer ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { scanRecognizer = it }
+            val q = query
+            val data = ScanData(photo, ScanRunner.loadBase(photo), source)
+            data.note = stillInfo
+            val specs = StagePlan.fresh(photo.uprightW, photo.uprightH, q.isNotEmpty())
+            ScanRunner.run(data, specs, rec, q, stopWhenFound = true,
+                onProgress = { st, d, t -> handler.post { showStageProgress(st, d, t) } },
+                cancelled = { scanCancelled })
+            handler.post { scanFinished(data) }
+        } catch (e: Throwable) {
+            Log.e(TAG, "scan failed", e)
+            handler.post { Toast.makeText(this, R.string.scan_failed, Toast.LENGTH_LONG).show(); finishFailed() }
+        }
+    }
+
+    private fun searchDeeper() {
+        val data = scanData ?: return
+        if (scanBusy) return
+        val specs = data.remaining()
+        if (specs.isEmpty()) return
+        beginBusy(R.string.scan_preparing)
+        scanExecutor.execute {
+            try {
+                val rec = scanRecognizer ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { scanRecognizer = it }
+                ScanRunner.run(data, specs, rec, query, stopWhenFound = false,
+                    onProgress = { st, d, t -> handler.post { showStageProgress(st, d, t) } },
+                    cancelled = { scanCancelled })
+                handler.post { scanFinished(data) }
+            } catch (e: Throwable) {
+                Log.e(TAG, "deep scan failed", e)
+                handler.post { Toast.makeText(this, R.string.scan_failed, Toast.LENGTH_LONG).show(); scanBusy = false; endBusy(); refreshPhotoButtons() }
+            }
+        }
+    }
+
+    private fun beginBusy(textRes: Int) {
         scanBusy = true
         scanCancelled = false
-        scanButton.isEnabled = false
-        showProgress(0, R.string.scanning_capture, indeterminate = true)
-
-        // Focus/metering on the centre first (cheap), then take the still; never wait longer than ~1.2 s for it.
-        var fired = false
-        val shoot = Runnable {
-            if (fired) return@Runnable
-            fired = true
-            takeStill(capture, auto)
-        }
-        try {
-            val centre = previewView.meteringPointFactory.createPoint(previewView.width / 2f, previewView.height / 2f)
-            val action = FocusMeteringAction.Builder(centre, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
-                .disableAutoCancel().build()
-            val f = cam.cameraControl.startFocusAndMetering(action)
-            f.addListener({ handler.post(shoot) }, ContextCompat.getMainExecutor(this))
-            handler.postDelayed(shoot, 1200)
-        } catch (e: Exception) {
-            shoot.run()
-        }
+        scanButton.setText(R.string.cancel)
+        cameraButton.isEnabled = false; galleryButton.isEnabled = false; deepButton.isEnabled = false
+        scanProgress.visibility = View.VISIBLE
+        scanProgress.isIndeterminate = true
+        countView.text = getString(textRes)
     }
 
-    private fun takeStill(capture: ImageCapture, auto: Boolean) {
-        capture.takePicture(scanExecutor, object : ImageCapture.OnImageCapturedCallback() {
-            override fun onCaptureSuccess(image: ImageProxy) {
-                val bytes: ByteArray
-                val rotation: Int
-                try {
-                    val buf = image.planes[0].buffer
-                    bytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                    rotation = image.imageInfo.rotationDegrees
-                    Log.i("NumberFinder", "still captured ${image.width}x${image.height} format=${image.format} rotation=$rotation crop=${image.cropRect} bytes=${bytes.size}")
-                    lastCaptureInfo = "still ${image.width}x${image.height}"
-                } finally {
-                    image.close()
-                }
-                runScan(bytes, rotation, auto)
-            }
-
-            override fun onError(exception: ImageCaptureException) {
-                Log.w("NumberFinder", "capture failed", exception)
-                handler.post { scanFinished(null, auto, failed = true) }
-            }
-        })
-    }
-
-    /** Runs on the scan executor thread. */
-    private fun runScan(jpeg: ByteArray, rotation: Int, auto: Boolean) {
-        val rec = scanRecognizer ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { scanRecognizer = it }
-        val data = try {
-            ScanRunner.scan(jpeg, rotation, rec,
-                onProgress = { done, total -> handler.post { showProgress(done * 100 / total, R.string.scanning_progress, false, done, total) } },
-                cancelled = { scanCancelled })
-        } catch (e: Throwable) {
-            Log.e("NumberFinder", "scan failed", e)
-            null
-        }
-        handler.post { scanFinished(data, auto, failed = data == null) }
-    }
-
-    private fun scanFinished(data: ScanData?, auto: Boolean, failed: Boolean) {
+    private fun endBusy() {
         scanBusy = false
-        scanButton.isEnabled = true
-        hideProgress()
+        scanProgress.visibility = View.GONE
+        cameraButton.isEnabled = true; galleryButton.isEnabled = true; deepButton.isEnabled = true
+        scanButton.setText(if (photoMode) R.string.live else R.string.scan)
+        updateCount(0)
+    }
+
+    private fun finishFailed() {
+        endBusy()
+    }
+
+    private fun showStageProgress(stage: Stage, done: Int, total: Int) {
+        scanProgress.isIndeterminate = false
+        scanProgress.progress = if (total == 0) 0 else done * 100 / total
+        val res = when (stage) { Stage.COARSE -> R.string.scan_stage_coarse; Stage.FULL -> R.string.scan_stage_full; Stage.DEEP -> R.string.scan_stage_deep }
+        countView.text = getString(res, done, total)
+    }
+
+    private fun scanFinished(data: ScanData) {
         if (isDestroyed) return
-        if (data == null || failed || data.results.isEmpty()) {
-            if (!auto) Toast.makeText(this, R.string.scan_failed, Toast.LENGTH_LONG).show()
-            if (auto) scheduleAuto()
-            return
+        val cancelled = scanCancelled
+        val wasPhoto = photoMode
+        if (data.results.isEmpty() && cancelled) {
+            if (!wasPhoto) data.base.recycle()
+            endBusy(); return
         }
-        val merged = ScanMerger.merge(data.results, query, data.uprightW, data.uprightH)
-        Log.i("NumberFinder", "scan done in ${data.tookMs} ms, tiles ok=${data.results.size} failed=${data.failedTiles}, matches=${merged.matches.size}")
-        if (auto && merged.matches.isEmpty()) {
-            data.display.recycle()
-            scheduleAuto()
-            return
+        if (!wasPhoto) {
+            scanData?.base?.recycle()
+            scanData = data
+            enterPhotoMode(data)
         }
-        scanData = data
-        enterPhotoMode(data)
-        if (auto) vibrate()
+        endBusy()
+        refreshPhotoButtons()
+        showScanMatches()
+        Log.i(TAG, "scan finished: stages=${data.stageMs} failedTiles=${data.failedTiles} matches=${data.merged(query).matches.size}")
     }
 
     private fun enterPhotoMode(data: ScanData) {
@@ -551,67 +701,57 @@ class MainActivity : ComponentActivity() {
         smoother.reset()
         overlay.setQuads(emptyList())
         overlay.setDebug(emptyList(), null)
-        scanPhoto.setPhoto(data.display, data.uprightW)
+        permissionPanel.visibility = View.GONE
+        scanPhoto.setPhoto(data.photo, data.base)
         scanPhoto.visibility = View.VISIBLE
         zoomButton.visibility = View.GONE
+        cameraButton.visibility = View.GONE
+        galleryButton.visibility = View.GONE
+        deepButton.visibility = View.VISIBLE
         scanButton.setText(R.string.live)
-        showScanMatches()
+    }
+
+    private fun refreshPhotoButtons() {
+        val data = scanData
+        deepButton.visibility = if (photoMode) View.VISIBLE else View.GONE
+        deepButton.isEnabled = !scanBusy && data != null && data.remaining().isNotEmpty()
+        deepButton.alpha = if (deepButton.isEnabled) 1f else 0.4f
     }
 
     private fun showScanMatches() {
         val data = scanData ?: return
-        val merged = ScanMerger.merge(data.results, query, data.uprightW, data.uprightH)
+        val merged = data.merged(query)
         scanPhoto.setMatches(if (query.isEmpty()) emptyList() else merged.matches.map { it.box })
         scanPhoto.setDebugLines(if (debugOn) merged.lines.mapNotNull { l -> l.quad?.let { it to l.text } } else emptyList())
+        scanPhoto.setInfo(if (debugOn) photoInfo(data, merged.matches.size) else null)
         updateCount(merged.matches.size)
+        refreshPhotoButtons()
+    }
+
+    private fun photoInfo(d: ScanData, matches: Int): String {
+        val p = d.photo
+        val times = d.stageMs.entries.joinToString("  ") { "${it.key.name.lowercase()}=${it.value} ms" }
+        return "photo ${p.rawW}x${p.rawH} (${String.format(java.util.Locale.ROOT, "%.1f", p.megapixels)} MP)  exif rot=${p.rotation}\n" +
+            "source: ${d.source}\n${d.note}\n" +
+            "passes: $times  failed tiles=${d.failedTiles}\n" +
+            "lines=${d.results.sumOf { it.lines.size }}  query=$query  matches=$matches"
     }
 
     private fun leavePhotoMode() {
         photoMode = false
         scanPhoto.visibility = View.GONE
-        scanPhoto.setPhoto(null, 0)
-        scanData?.display?.recycle()
+        scanPhoto.setPhoto(null, null)
+        scanPhoto.setInfo(null)
+        scanData?.base?.recycle()
         scanData = null
+        Photo.clearOld(this)
         zoomButton.visibility = View.VISIBLE
+        cameraButton.visibility = View.VISIBLE
+        galleryButton.visibility = View.VISIBLE
+        deepButton.visibility = View.GONE
         scanButton.setText(R.string.scan)
+        if (!hasCameraPermission()) { if (permissionAskedOnce) showPermissionDenied() else showPermissionRationale() }
         updateCount(0)
-        if (autoScan) scheduleAuto()
-    }
-
-    private fun showProgress(percent: Int, textRes: Int, indeterminate: Boolean, vararg args: Int) {
-        scanProgress.visibility = View.VISIBLE
-        scanProgress.isIndeterminate = indeterminate
-        scanProgress.progress = percent
-        countView.text = if (args.size == 2) getString(textRes, args[0], args[1]) else getString(textRes)
-    }
-
-    private fun hideProgress() {
-        scanProgress.visibility = View.GONE
-        updateCount(0)
-    }
-
-    private fun vibrate() {
-        val v = ContextCompat.getSystemService(this, Vibrator::class.java) ?: return
-        if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(150, VibrationEffect.DEFAULT_AMPLITUDE))
-        else @Suppress("DEPRECATION") v.vibrate(150)
-    }
-
-    // ---- auto scan: one background still every ~2 s, only when the previous one has finished ----
-
-    private fun scheduleAuto() {
-        handler.removeCallbacks(autoRunnable)
-        if (autoScan) handler.postDelayed(autoRunnable, 2000)
-    }
-
-    private fun autoTick() {
-        if (!autoScan || isFinishing) return
-        if (photoMode || scanBusy || query.isEmpty() || !hasCameraPermission()) { scheduleAuto(); return }
-        startScan(auto = true)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        handler.removeCallbacks(autoRunnable)
     }
 
     override fun onDestroy() {
