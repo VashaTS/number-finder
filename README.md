@@ -11,6 +11,16 @@ label on a shelf full of them.
 * Boxes stay for ~0.8 s after OCR misses a frame, so they do not flicker.
 * English and Polish UI (system language). minSdk 24, target 36. Package `pl.vashats.numberfinder`.
 
+## High-detail scan (1.1.0)
+The **SCAN** button takes a full-resolution still (CameraX `ImageCapture`, maximize-quality, max size, current zoom and a
+centre focus first), then runs ML Kit over it: one overview pass of the whole picture plus overlapping 1280 px tiles
+(256 px overlap; pictures above 4608 px are decoded at 1/2 so there are never more than ~12 tiles). Tiles are decoded
+straight from the JPEG (`BitmapRegionDecoder`), rotated upright by us and OCR'd with rotation 0, so coordinates are
+unambiguous. Results are merged: matches touching a tile's cut edge are ignored (a cut "64915" must not read as 6491),
+duplicates from the overlaps are collapsed. The result is a frozen, zoomable photo with red boxes; the query can be
+edited on the photo without rescanning. **AUTO** takes such a still every ~2 s in the background (off by default),
+and freezes the photo + vibrates when the number is found.
+
 ## Debug view
 Long-press the counter pill at the bottom: yellow boxes show every line the OCR recognised (with its text), plus the
 analysis buffer size, rotation and which coordinate mapper is in use. Long-press again to turn it off.
@@ -25,6 +35,7 @@ rotations 0/90/180/270) as fallback.
 * `DigitMatcher.kt` – matching rules (pure Kotlin, unit-tested)
 * `Geometry.kt` – `ViewTransform` / `BufferToView`: camera buffer → PreviewView (FILL_CENTER) mapping (unit-tested)
 * `MlKitAdapter.kt` – ML Kit `Text` → plain `OcrLine`s (symbol-level boxes)
+* `Tiling.kt` – tile grid, upright→raw rect, merge/de-dup of tile results (unit-tested); `ScanRunner.kt`, `ScanPhotoView.kt`
 * `MatchSmoother.kt`, `OverlayView.kt`, `MainActivity.kt`
 
 ## Build

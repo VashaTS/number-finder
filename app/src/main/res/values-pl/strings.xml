@@ -17,4 +17,17 @@
     <string name="no_torch">To urządzenie nie ma latarki.</string>
     <string name="debug_on">Widok diagnostyczny włączony: żółte ramki = wszystkie rozpoznane linie (przytrzymaj licznik, aby wyłączyć)</string>
     <string name="debug_off">Widok diagnostyczny wyłączony</string>
+    <string name="scan">SKANUJ</string>
+    <string name="live">NA ŻYWO</string>
+    <string name="auto_scan">Automatyczne skanowanie</string>
+    <string name="auto_on">AUTO WŁ.</string>
+    <string name="auto_off">AUTO</string>
+    <string name="scanning_capture">Robię zdjęcie…</string>
+    <string name="scanning_progress">Skanowanie %1$d/%2$d…</string>
+    <string name="scan_type_first">Najpierw wpisz numer, potem naciśnij Skanuj</string>
+    <string name="scan_failed">Skanowanie nie powiodło się. Spróbuj ponownie.</string>
+    <string name="scan_unavailable">Zdjęcie w wysokiej rozdzielczości nie jest dostępne na tym urządzeniu.</string>
+    <string name="count_found_photo">Znaleziono: %1$d (zdjęcie)</string>
+    <string name="count_none_photo">Nie znaleziono na zdjęciu – powiększ gestem lub spróbuj bliżej</string>
+    <string name="photo_hint">Zdjęcie przeskanowane w %1$.1f s. Powiększaj gestem lub dwukrotnym dotknięciem.</string>
 </resources>

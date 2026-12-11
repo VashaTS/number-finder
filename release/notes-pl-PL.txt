@@ -1,3 +1,3 @@
-Znajdź numer 1.0.1
-- Poprawka: czerwone ramki były rysowane w złym miejscu i o złym kształcie.
-- Widok diagnostyczny (przytrzymaj licznik) pokazuje cały rozpoznany tekst.
+Znajdź numer 1.1.0
+- Nowy przycisk SKANUJ: robi zdjęcie w pełnej rozdzielczości i przeszukuje je kafelkami, więc znajdziesz numer z większej odległości.
+- Powiększalne zdjęcie z czerwonymi ramkami; opcjonalne AUTO.
