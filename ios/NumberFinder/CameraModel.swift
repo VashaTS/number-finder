@@ -20,7 +20,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     @Published private(set) var query = ""
     @Published var debugOn = false {
         didSet {
-            lock.lock(); _debug = debugOn; lock.unlock()
+            lock.lock(); lockedDebug = debugOn; lock.unlock()
             if !debugOn { debugLines = []; debugInfo = "" }
         }
     }
@@ -39,8 +39,8 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var requestingAccess = false
 
     private let lock = NSLock()
-    private var _query = ""
-    private var _debug = false
+    private var lockedQuery = ""
+    private var lockedDebug = false
 
     private let smoother = MatchSmoother<Match>(holdMs: 800)
 
@@ -59,7 +59,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         let digits = DigitMatcher.normalizeQuery(q)
         guard digits != query else { return }
         query = digits
-        lock.lock(); _query = digits; lock.unlock()
+        lock.lock(); lockedQuery = digits; lock.unlock()
         smoother.reset()
         displayed = []
     }
@@ -235,7 +235,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     // MARK: - Frames
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        lock.lock(); let q = _query; let dbg = _debug; lock.unlock()
+        lock.lock(); let q = lockedQuery; let dbg = lockedDebug; lock.unlock()
         if q.isEmpty && !dbg { return }   // nothing to look for: save battery
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer),
               let result = VisionOCR.analyze(pixelBuffer: pb, orientation: orientation, query: q, collectDebug: dbg)
