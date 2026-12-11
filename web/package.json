@@ -1,0 +1,18 @@
+{
+  "name": "number-finder-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Number Finder PWA - finds a typed number in a photo with client-side OCR",
+  "scripts": {
+    "vendor": "node tools/vendor.mjs",
+    "test": "node --test test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "tesseract.js": "^6.0.1",
+    "tesseract.js-core": "^6.1.2",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "wrangler": "^4"
+  }
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Number Finder</title>
+<meta name="theme-color" content="#0b1730">
+<meta name="description" content="Type a number, take a photo of the shelf, and every match gets a red border. Works offline.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Number Finder">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <input id="query" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="12">
+    <button id="clear" class="icon" aria-label="Clear" hidden>&times;</button>
+  </header>
+
+  <main id="main">
+    <div id="viewer" hidden></div>
+    <div id="live" hidden>
+      <video id="video" playsinline muted autoplay></video>
+      <svg id="liveSvg"></svg>
+    </div>
+    <div id="empty">
+      <div class="logo"><span>64<b>63</b></span></div>
+      <p id="hint"></p>
+    </div>
+    <div id="busy" hidden>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="busyrow"><span id="busyText"></span><button id="cancel"></button></div>
+    </div>
+    <div id="nav" hidden>
+      <button id="prev" class="round" aria-label="Previous match">&#8249;</button>
+      <button id="next" class="round" aria-label="Next match">&#8250;</button>
+    </div>
+  </main>
+
+  <div id="status"><span id="count"></span><span id="note"></span></div>
+
+  <footer>
+    <button id="shoot" class="primary"><span id="shootMain"></span><small id="shootSub"></small></button>
+    <div class="row">
+      <button id="gallery" class="secondary"></button>
+      <button id="deeper" class="secondary" disabled></button>
+      <button id="liveBtn" class="secondary"></button>
+    </div>
+  </footer>
+
+  <input id="fileCamera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="fileGallery" type="file" accept="image/*" hidden>
+  <div id="toast" hidden></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

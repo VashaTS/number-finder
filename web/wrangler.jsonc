@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "number-finder",
+  "compatibility_date": "2026-12-11",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "none"
+  }
+}
